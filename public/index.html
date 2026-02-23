@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>高中考试看板 · 云同步</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        /* 全局样式 - 简洁大气，适合教室大屏 */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+        body {
+            background: linear-gradient(145deg, #f0f4fa 0%, #d9e2ef 100%);
+            min-height: 100vh;
+            padding: 20px;
+            transition: background 0.3s, color 0.3s;
+        }
+        body.dark {
+            background: linear-gradient(145deg, #1a2639 0%, #0f172a 100%);
+            color: #e2e8f0;
+        }
+        .dashboard {
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+        /* 超大时钟 */
+        .clock-header {
+            background: rgba(255,255,255,0.2);
+            backdrop-filter: blur(10px);
+            border-radius: 40px;
+            padding: 30px 40px;
+            margin-bottom: 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            box-shadow: 0 20px 30px -10px rgba(0,0,0,0.15);
+            border: 1px solid rgba(255,255,255,0.3);
+        }
+        .time-display {
+            flex: 2;
+        }
+        .live-time {
+            font-size: 6vw;
+            font-weight: 800;
+            line-height: 1.2;
+            letter-spacing: 4px;
+            color: #0b1e33;
+        }
+        .dark .live-time {
+            color: #f0f9ff;
+        }
+        .live-date {
+            font-size: 1.8vw;
+            color: #334155;
+            margin-top: 5px;
+            font-weight: 500;
+        }
+        .dark .live-date {
+            color: #cbd5e1;
+        }
+        .header-buttons {
+            display: flex;
+            gap: 15px;
+        }
+        .btn {
+            background: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 40px;
+            font-weight: 600;
+            font-size: 1rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            transition: 0.2s;
+        }
+        .dark .btn {
+            background: #2d3748;
+            color: #f7fafc;
+        }
+        .btn:hover {
+            transform: translateY(-3px);
+            background: #3b82f6;
+            color: white;
+        }
+        /* 工具栏 */
+        .toolbar {
+            background: rgba(255,255,255,0.2);
+            backdrop-filter: blur(8px);
+            border-radius: 50px;
+            padding: 15px 25px;
+            margin-bottom: 25px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            align-items: center;
+        }
+        .tool-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .tool-group label {
+            font-weight: 500;
+        }
+        .tool-group input[type="checkbox"] {
+            width: 20px;
+            height: 20px;
+            accent-color: #3b82f6;
+        }
+        /* 考试网格 */
+        .exams-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+            gap: 24px;
+        }
+        .exam-card {
+            background: rgba(255,255,255,0.75);
+            backdrop-filter: blur(8px);
+            border-radius: 32px;
+            padding: 24px;
+            box-shadow: 0 15px 25px -8px rgba(0,0,0,0.2);
+            border: 1px solid rgba(255,255,255,0.5);
+            transition: 0.2s;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+        }
+        .dark .exam-card {
+            background: rgba(30, 41, 59, 0.8);
+            border-color: #334155;
+        }
+        .exam-card.ended {
+            opacity: 0.8;
+            order: 999; /* 靠后，但grid order不支持，我们在渲染时排序 */
+        }
+        .exam-name {
+            font-size: 2.2rem;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+        .exam-message {
+            font-size: 1.1rem;
+            color: #4b5563;
+            margin-bottom: 16px;
+            font-style: italic;
+            border-left: 4px solid #3b82f6;
+            padding-left: 12px;
+        }
+        .dark .exam-message {
+            color: #cbd5e1;
+        }
+        .time-row {
+            display: flex;
+            align-items: baseline;
+            gap: 10px;
+            font-size: 1.4rem;
+            margin: 6px 0;
+        }
+        .time-row i {
+            width: 28px;
+            color: #3b82f6;
+        }
+        .countdown {
+            font-size: 2rem;
+            font-weight: 700;
+            margin: 16px 0 8px;
+            padding: 10px;
+            background: rgba(0,0,0,0.05);
+            border-radius: 40px;
+            text-align: center;
+        }
+        .dark .countdown {
+            background: #1e293b;
+        }
+        .countdown.green { color: #10b981; }
+        .countdown.orange { color: #f97316; }
+        .countdown.red { color: #ef4444; }
+        .progress-bar {
+            width: 100%;
+            height: 10px;
+            background: #e2e8f0;
+            border-radius: 10px;
+            overflow: hidden;
+            margin-top: 10px;
+        }
+        .progress-fill {
+            height: 100%;
+            background: #3b82f6;
+            width: 0%;
+            transition: width 0.3s;
+        }
+        .card-footer {
+            display: flex;
+            justify-content: flex-end;
+            gap: 12px;
+            margin-top: 16px;
+        }
+        .card-footer button {
+            background: none;
+            border: none;
+            font-size: 1.2rem;
+            cursor: pointer;
+            color: #64748b;
+            padding: 8px;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .card-footer button:hover {
+            background: #3b82f6;
+            color: white;
+        }
+        /* 模态框 */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.3);
+            backdrop-filter: blur(6px);
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+        .modal.active {
+            display: flex;
+        }
+        .modal-content {
+            background: white;
+            border-radius: 40px;
+            padding: 40px;
+            width: 90%;
+            max-width: 550px;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+        .dark .modal-content {
+            background: #1e293b;
+            color: #f1f5f9;
+        }
+        .form-row {
+            margin-bottom: 20px;
+        }
+        .form-row label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 6px;
+        }
+        .form-row input, .form-row select {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid #e2e8f0;
+            border-radius: 30px;
+            font-size: 1rem;
+            background: white;
+        }
+        .dark .form-row input, .dark .form-row select {
+            background: #0f172a;
+            border-color: #475569;
+            color: white;
+        }
+        .modal-actions {
+            display: flex;
+            gap: 15px;
+            justify-content: flex-end;
+            margin-top: 30px;
+        }
+        .subject-select {
+            margin-bottom: 10px;
+        }
+        #customSubject {
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="dashboard">
+        <!-- 超大时钟 -->
+        <header class="clock-header">
+            <div class="time-display">
+                <div class="live-time" id="liveClock">--:--:--</div>
+                <div class="live-date" id="liveDate"></div>
+            </div>
+            <div class="header-buttons">
+                <button class="btn" id="allowRemindersBtn"><i class="fas fa-bell"></i> 允许提醒</button>
+                <button class="btn" id="themeToggle"><i class="fas fa-moon"></i> 深色</button>
+                <button class="btn" id="manageBtn"><i class="fas fa-cog"></i> 管理</button>
+            </div>
+        </header>
+
+        <!-- 工具栏 -->
+        <div class="toolbar">
+            <div class="tool-group">
+                <label><i class="fas fa-eye"></i> 显示已结束</label>
+                <input type="checkbox" id="showEnded" checked>
+            </div>
+            <div class="tool-group">
+                <label><i class="fas fa-heart"></i> 显示暖心话</label>
+                <input type="checkbox" id="showMessage" checked>
+            </div>
+            <button class="btn" id="exportBtn"><i class="fas fa-download"></i> 导出</button>
+            <button class="btn" id="importBtn"><i class="fas fa-upload"></i> 导入</button>
+            <button class="btn" id="cloudSaveBtn"><i class="fas fa-cloud-upload-alt"></i> 保存云端</button>
+            <button class="btn" id="cloudLoadBtn"><i class="fas fa-cloud-download-alt"></i> 加载云端</button>
+            <button class="btn" id="addExamBtn"><i class="fas fa-plus"></i> 新增考试</button>
+        </div>
+
+        <!-- 考试卡片容器 -->
+        <div id="examsGrid" class="exams-grid"></div>
+    </div>
+
+    <!-- 模态框 (新增/编辑) -->
+    <div class="modal" id="examModal">
+        <div class="modal-content">
+            <h2 id="modalTitle">📌 考试</h2>
+            <form id="examForm">
+                <div class="form-row">
+                    <label>📚 科目</label>
+                    <select id="subjectSelect" class="subject-select">
+                        <option value="">-- 请选择科目 --</option>
+                        <option value="语文">语文</option>
+                        <option value="数学">数学</option>
+                        <option value="英语">英语</option>
+                        <option value="物理">物理</option>
+                        <option value="化学">化学</option>
+                        <option value="生物">生物</option>
+                        <option value="历史">历史</option>
+                        <option value="地理">地理</option>
+                        <option value="政治">政治</option>
+                        <option value="自定义">自定义</option>
+                    </select>
+                    <input type="text" id="customSubject" placeholder="输入科目名称" style="display:none; margin-top:10px;">
+                </div>
+                <div class="form-row">
+                    <label>💬 暖心话</label>
+                    <input type="text" id="message" placeholder="例如：仔细审题，相信自己">
+                </div>
+                <div class="form-row">
+                    <label>⏱️ 开始时间</label>
+                    <input type="datetime-local" id="startTime" required>
+                </div>
+                <div class="form-row">
+                    <label>⌛ 时长 (分钟) <span style="font-weight:normal;">(选填，与结束时间二选一)</span></label>
+                    <input type="number" id="duration" min="1" placeholder="如 90">
+                </div>
+                <div class="form-row">
+                    <label>⏲️ 结束时间</label>
+                    <input type="datetime-local" id="endTime">
+                </div>
+                <input type="hidden" id="examId">
+                <div class="modal-actions">
+                    <button type="button" class="btn cancel">取消</button>
+                    <button type="submit" class="btn save">保存</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // ---------- 全局变量 ----------
+        let exams = [];               // 考试数组 { id, name, message, start, end }
+        let showEnded = true;
+        let showMessage = true;
+        let notificationPermission = false;
+        let audioEnabled = false;
+
+        // DOM 元素
+        const examsGrid = document.getElementById('examsGrid');
+        const liveClock = document.getElementById('liveClock');
+        const liveDate = document.getElementById('liveDate');
+        const showEndedCheck = document.getElementById('showEnded');
+        const showMessageCheck = document.getElementById('showMessage');
+        const themeToggle = document.getElementById('themeToggle');
+        const allowBtn = document.getElementById('allowRemindersBtn');
+        const exportBtn = document.getElementById('exportBtn');
+        const importBtn = document.getElementById('importBtn');
+        const cloudSaveBtn = document.getElementById('cloudSaveBtn');
+        const cloudLoadBtn = document.getElementById('cloudLoadBtn');
+        const addBtn = document.getElementById('addExamBtn');
+        const manageBtn = document.getElementById('manageBtn');
+        const modal = document.getElementById('examModal');
+        const modalTitle = document.getElementById('modalTitle');
+        const examForm = document.getElementById('examForm');
+        const subjectSelect = document.getElementById('subjectSelect');
+        const customSubject = document.getElementById('customSubject');
+        const messageInput = document.getElementById('message');
+        const startTimeInput = document.getElementById('startTime');
+        const durationInput = document.getElementById('duration');
+        const endTimeInput = document.getElementById('endTime');
+        const examIdInput = document.getElementById('examId');
+        const cancelBtn = document.querySelector('.modal .cancel');
+
+        // 当前编辑ID
+        let editingId = null;
+
+        // ---------- 辅助函数 ----------
+        function formatDateTimeForInput(date = new Date()) {
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            const day = String(date.getDate()).padStart(2, '0');
+            const hours = String(date.getHours()).padStart(2, '0');
+            const minutes = String(date.getMinutes()).padStart(2, '0');
+            return `${year}-${month}-${day}T${hours}:${minutes}`;
+        }
+
+        // 默认开始时间：今天下一个整点（如果当前分钟>30则下个整点+1，简化：取当前时间+1小时并去掉分钟）
+        function getDefaultStart() {
+            const d = new Date();
+            d.setHours(d.getHours() + 1, 0, 0, 0); // 下一个整点
+            return formatDateTimeForInput(d);
+        }
+
+        // 从timestamp转换为显示格式 "X月X日 上/下午/晚上 HH:MM"
+        function formatDisplayTime(ts) {
+            const d = new Date(ts);
+            const month = d.getMonth() + 1;
+            const day = d.getDate();
+            let hour = d.getHours();
+            const minute = String(d.getMinutes()).padStart(2, '0');
+            let period = '';
+            if (hour < 6) period = '凌晨';
+            else if (hour < 12) period = '上午';
+            else if (hour < 14) period = '中午';
+            else if (hour < 18) period = '下午';
+            else period = '晚上';
+            const hour12 = hour % 12 || 12;
+            return `${month}月${day}日 ${period} ${hour12}:${minute}`;
+        }
+
+        // 格式化倒计时
+        function formatCountdown(ms) {
+            if (ms < 0) return '已结束';
+            const totalSeconds = Math.floor(ms / 1000);
+            const days = Math.floor(totalSeconds / 86400);
+            const hours = Math.floor((totalSeconds % 86400) / 3600);
+            const minutes = Math.floor((totalSeconds % 3600) / 60);
+            const seconds = totalSeconds % 60;
+            if (days > 0) return `${days}天 ${hours}时`;
+            if (hours > 0) return `${hours}时 ${minutes}分`;
+            if (minutes > 0) return `${minutes}分 ${seconds}秒`;
+            return `${seconds}秒`;
+        }
+
+        // 获取剩余时间类型
+        function getRemainingType(now, start, end) {
+            if (now < start) return 'upcoming';
+            if (now <= end) return 'ongoing';
+            return 'ended';
+        }
+
+        // 计算剩余毫秒
+        function getRemainingMs(now, start, end) {
+            if (now < start) return start - now;
+            if (now <= end) return end - now;
+            return -1;
+        }
+
+        // 渲染卡片
+        function renderExams() {
+            const now = Date.now();
+            // 排序：先进行中/未开始按开始时间升序，已结束放最后
+            const sorted = [...exams].sort((a, b) => {
+                const aType = getRemainingType(now, a.start, a.end);
+                const bType = getRemainingType(now, b.start, b.end);
+                if (aType === 'ended' && bType !== 'ended') return 1;
+                if (aType !== 'ended' && bType === 'ended') return -1;
+                return a.start - b.start;
+            });
+
+            let html = '';
+            sorted.forEach(exam => {
+                const type = getRemainingType(now, exam.start, exam.end);
+                if (type === 'ended' && !showEnded) return; // 过滤
+
+                const remainingMs = getRemainingMs(now, exam.start, exam.end);
+                const remainingText = remainingMs < 0 ? '已结束' : formatCountdown(remainingMs);
+                // 倒计时颜色
+                let colorClass = '';
+                if (type === 'ongoing') {
+                    if (remainingMs <= 5 * 60 * 1000) colorClass = 'red';
+                    else if (remainingMs <= 15 * 60 * 1000) colorClass = 'orange';
+                    else colorClass = 'green';
+                } else if (type === 'upcoming') {
+                    colorClass = 'green';
+                } else {
+                    colorClass = 'gray';
+                }
+
+                // 进度百分比 (仅进行中)
+                let progress = 0;
+                if (type === 'ongoing') {
+                    const total = exam.end - exam.start;
+                    const elapsed = now - exam.start;
+                    progress = Math.min(100, (elapsed / total) * 100);
+                } else if (type === 'ended') {
+                    progress = 100;
+                }
+
+                html += `
+                    <div class="exam-card ${type}" data-id="${exam.id}">
+                        <div class="exam-name">${escapeHtml(exam.name)}</div>
+                        ${showMessage && exam.message ? `<div class="exam-message">💬 ${escapeHtml(exam.message)}</div>` : ''}
+                        <div class="time-row"><i class="fas fa-play-circle"></i> ${formatDisplayTime(exam.start)}</div>
+                        <div class="time-row"><i class="fas fa-stop-circle"></i> ${formatDisplayTime(exam.end)}</div>
+                        <div class="countdown ${colorClass}">${remainingText}</div>
+                        <div class="progress-bar"><div class="progress-fill" style="width: ${progress}%;"></div></div>
+                        <div class="card-footer">
+                            <button class="edit-btn" title="编辑"><i class="fas fa-pencil-alt"></i></button>
+                            <button class="delete-btn" title="删除"><i class="fas fa-trash"></i></button>
+                        </div>
+                    </div>
+                `;
+            });
+            examsGrid.innerHTML = html || '<div class="empty-message">暂无考试，点击“新增考试”添加</div>';
+        }
+
+        function escapeHtml(unsafe) {
+            return unsafe.replace(/[&<>"]/g, function(m) {
+                if (m === '&') return '&amp;';
+                if (m === '<') return '&lt;';
+                if (m === '>') return '&gt;';
+                if (m === '"') return '&quot;';
+                return m;
+            });
+        }
+
+        // 刷新所有倒计时和进度 (每秒调用)
+        function refreshTimers() {
+            const now = Date.now();
+            document.querySelectorAll('.exam-card').forEach(card => {
+                const id = card.dataset.id;
+                const exam = exams.find(e => e.id == id);
+                if (!exam) return;
+                const type = getRemainingType(now, exam.start, exam.end);
+                const remainingMs = getRemainingMs(now, exam.start, exam.end);
+                const remainingText = remainingMs < 0 ? '已结束' : formatCountdown(remainingMs);
+                const countdownEl = card.querySelector('.countdown');
+                if (countdownEl) countdownEl.innerText = remainingText;
+
+                // 颜色更新
+                let colorClass = '';
+                if (type === 'ongoing') {
+                    if (remainingMs <= 5 * 60 * 1000) colorClass = 'red';
+                    else if (remainingMs <= 15 * 60 * 1000) colorClass = 'orange';
+                    else colorClass = 'green';
+                } else if (type === 'upcoming') {
+                    colorClass = 'green';
+                } else {
+                    colorClass = 'gray';
+                }
+                if (countdownEl) {
+                    countdownEl.className = `countdown ${colorClass}`;
+                }
+
+                // 更新进度条
+                let progress = 0;
+                if (type === 'ongoing') {
+                    const total = exam.end - exam.start;
+                    const elapsed = now - exam.start;
+                    progress = Math.min(100, (elapsed / total) * 100);
+                } else if (type === 'ended') {
+                    progress = 100;
+                }
+                const fill = card.querySelector('.progress-fill');
+                if (fill) fill.style.width = progress + '%';
+            });
+        }
+
+        // 检查提醒 (每分钟检查一次)
+        function checkReminders() {
+            if (!notificationPermission) return;
+            const now = Date.now();
+            exams.forEach(exam => {
+                // 考试开始提醒 (提前1分钟)
+                if (exam.start > now && exam.start - now <= 60 * 1000 && exam.start - now > 0) {
+                    sendNotification(`📢 ${exam.name} 考试即将开始！`, exam.message);
+                }
+                // 考试结束前15分钟提醒
+                if (exam.end > now && exam.end - now <= 15 * 60 * 1000 && exam.end - now > 14 * 60 * 1000) {
+                    sendNotification(`⏳ ${exam.name} 还剩15分钟`, '请抓紧时间答题');
+                }
+                // 考试结束提醒
+                if (exam.end > now && exam.end - now <= 60 * 1000 && exam.end - now > 0) {
+                    sendNotification(`🔔 ${exam.name} 考试即将结束`, '请检查姓名考号');
+                }
+            });
+        }
+
+        function sendNotification(title, body) {
+            if (Notification.permission === 'granted') {
+                new Notification(title, { body, icon: '/favicon.ico' });
+            }
+            // 同时尝试播放音频
+            if (audioEnabled) {
+                playBeep();
+            }
+        }
+
+        function playBeep() {
+            try {
+                const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const oscillator = audioCtx.createOscillator();
+                const gainNode = audioCtx.createGain();
+                oscillator.connect(gainNode);
+                gainNode.connect(audioCtx.destination);
+                oscillator.frequency.value = 800;
+                gainNode.gain.value = 0.5;
+                oscillator.start();
+                oscillator.stop(audioCtx.currentTime + 0.5);
+            } catch (e) {
+                console.log('Audio play failed', e);
+            }
+        }
+
+        // 请求通知权限
+        function requestNotificationPermission() {
+            if (Notification.permission === 'granted') {
+                notificationPermission = true;
+                alert('通知已允许');
+            } else if (Notification.permission !== 'denied') {
+                Notification.requestPermission().then(perm => {
+                    if (perm === 'granted') {
+                        notificationPermission = true;
+                        audioEnabled = true; // 同时启用音频
+                        alert('通知已开启，提醒生效');
+                    }
+                });
+            } else {
+                alert('通知权限被浏览器阻止');
+            }
+        }
+
+        // 打开模态框 (新增/编辑)
+        function openModal(exam = null) {
+            if (exam) {
+                modalTitle.innerText = '编辑考试';
+                examIdInput.value = exam.id;
+                // 科目选择
+                const option = Array.from(subjectSelect.options).find(opt => opt.value === exam.name);
+                if (option) {
+                    subjectSelect.value = exam.name;
+                    customSubject.style.display = 'none';
+                } else {
+                    subjectSelect.value = '自定义';
+                    customSubject.style.display = 'block';
+                    customSubject.value = exam.name;
+                }
+                messageInput.value = exam.message || '';
+                startTimeInput.value = formatDateTimeForInput(new Date(exam.start));
+                endTimeInput.value = formatDateTimeForInput(new Date(exam.end));
+                durationInput.value = '';
+                editingId = exam.id;
+            } else {
+                modalTitle.innerText = '新增考试';
+                examIdInput.value = '';
+                subjectSelect.value = '';
+                customSubject.style.display = 'none';
+                customSubject.value = '';
+                messageInput.value = '';
+                startTimeInput.value = getDefaultStart();
+                endTimeInput.value = '';
+                durationInput.value = '';
+                editingId = null;
+            }
+            modal.classList.add('active');
+        }
+
+        // 关闭模态框
+        function closeModal() {
+            modal.classList.remove('active');
+        }
+
+        // 从API加载考试数据
+        async function loadExamsFromAPI() {
+            try {
+                const res = await fetch('/api/exams');
+                if (!res.ok) throw new Error('加载失败');
+                exams = await res.json();
+                renderExams();
+            } catch (err) {
+                console.error(err);
+                alert('云端加载失败，请检查网络');
+            }
+        }
+
+        // 保存考试到API (新增/更新)
+        async function saveExamToAPI(examData) {
+            const method = examData.id ? 'PUT' : 'POST';
+            const url = examData.id ? `/api/exam` : `/api/exam`;
+            try {
+                const res = await fetch(url, {
+                    method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(examData)
+                });
+                if (!res.ok) throw new Error('保存失败');
+                const saved = await res.json();
+                if (examData.id) {
+                    // 更新
+                    const index = exams.findIndex(e => e.id == examData.id);
+                    if (index !== -1) exams[index] = saved;
+                } else {
+                    exams.push(saved);
+                }
+                renderExams();
+                closeModal();
+            } catch (err) {
+                alert('保存失败');
+            }
+        }
+
+        // 删除考试
+        async function deleteExam(id) {
+            if (!confirm('确定删除？')) return;
+            try {
+                const res = await fetch(`/api/exam?id=${id}`, { method: 'DELETE' });
+                if (res.status === 204) {
+                    exams = exams.filter(e => e.id != id);
+                    renderExams();
+                } else {
+                    throw new Error();
+                }
+            } catch {
+                alert('删除失败');
+            }
+        }
+
+        // 导出数据为JSON文件
+        function exportData() {
+            const dataStr = JSON.stringify(exams, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `exams_backup_${new Date().toISOString().slice(0,10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        // 导入JSON文件
+        function importData() {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.json';
+            input.onchange = e => {
+                const file = e.target.files[0];
+                const reader = new FileReader();
+                reader.onload = async (ev) => {
+                    try {
+                        const imported = JSON.parse(ev.target.result);
+                        if (!Array.isArray(imported)) throw new Error();
+                        // 简单验证每个对象是否有必要字段
+                        if (imported.some(e => !e.name || !e.start || !e.end)) throw new Error();
+                        // 调用API逐个导入（为了演示，直接覆盖本地数组并调用API批量？这里简化：上传到服务器需设计批量接口，此处略）
+                        // 作为演示，我们假设直接替换本地数组并保存到服务器（需要批量API）
+                        alert('演示模式下，导入功能需服务器支持批量，请手动逐个添加。');
+                    } catch {
+                        alert('无效的JSON文件');
+                    }
+                };
+                reader.readAsText(file);
+            };
+            input.click();
+        }
+
+        // ---------- 事件绑定 ----------
+        // 时钟更新
+        function updateClock() {
+            const now = new Date();
+            liveClock.innerText = now.toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            liveDate.innerText = now.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });
+        }
+        setInterval(updateClock, 1000);
+        updateClock();
+
+        // 定时刷新计时器 (每秒)
+        setInterval(refreshTimers, 1000);
+
+        // 定时检查提醒 (每分钟)
+        setInterval(checkReminders, 60 * 1000);
+
+        // 显示/隐藏已结束
+        showEndedCheck.addEventListener('change', (e) => {
+            showEnded = e.target.checked;
+            renderExams();
+        });
+
+        // 显示/隐藏暖心话
+        showMessageCheck.addEventListener('change', (e) => {
+            showMessage = e.target.checked;
+            renderExams();
+        });
+
+        // 主题切换
+        themeToggle.addEventListener('click', () => {
+            document.body.classList.toggle('dark');
+            const icon = themeToggle.querySelector('i');
+            if (document.body.classList.contains('dark')) {
+                icon.className = 'fas fa-sun';
+                themeToggle.innerHTML = '<i class="fas fa-sun"></i> 亮色';
+            } else {
+                icon.className = 'fas fa-moon';
+                themeToggle.innerHTML = '<i class="fas fa-moon"></i> 深色';
+            }
+        });
+
+        // 允许提醒
+        allowBtn.addEventListener('click', requestNotificationPermission);
+
+        // 导出/导入
+        exportBtn.addEventListener('click', exportData);
+        importBtn.addEventListener('click', importData);
+
+        // 云端保存 (POST到API，但API已自动保存，这里只是触发重新加载)
+        cloudSaveBtn.addEventListener('click', async () => {
+            // 实际上数据已经通过每次增删改同步到服务器，这里可以触发全量同步（重新加载）
+            alert('数据已自动保存至云端');
+        });
+
+        cloudLoadBtn.addEventListener('click', async () => {
+            await loadExamsFromAPI();
+        });
+
+        // 新增
+        addBtn.addEventListener('click', () => openModal());
+
+        // 管理页面跳转 (新建窗口打开manager.html)
+        manageBtn.addEventListener('click', () => {
+            window.open('/manager.html', '_blank');
+        });
+
+        // 科目切换
+        subjectSelect.addEventListener('change', () => {
+            if (subjectSelect.value === '自定义') {
+                customSubject.style.display = 'block';
+            } else {
+                customSubject.style.display = 'none';
+            }
+        });
+
+        // 表单提交
+        examForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            let name = subjectSelect.value;
+            if (name === '自定义') {
+                name = customSubject.value.trim();
+                if (!name) return alert('请输入科目名称');
+            } else if (!name) {
+                return alert('请选择科目');
+            }
+            const message = messageInput.value.trim();
+            const start = new Date(startTimeInput.value).getTime();
+            if (!start) return alert('请填写开始时间');
+
+            let end;
+            if (endTimeInput.value) {
+                end = new Date(endTimeInput.value).getTime();
+            } else if (durationInput.value) {
+                const durationMs = parseInt(durationInput.value) * 60 * 1000;
+                end = start + durationMs;
+            } else {
+                return alert('请填写结束时间或时长');
+            }
+            if (end <= start) return alert('结束时间必须晚于开始');
+
+            const examData = {
+                id: editingId || undefined,
+                name,
+                message,
+                start,
+                end
+            };
+            await saveExamToAPI(examData);
+        });
+
+        // 取消
+        cancelBtn.addEventListener('click', closeModal);
+        window.addEventListener('click', (e) => {
+            if (e.target === modal) closeModal();
+        });
+
+        // 卡片操作代理
+        examsGrid.addEventListener('click', async (e) => {
+            const card = e.target.closest('.exam-card');
+            if (!card) return;
+            const id = card.dataset.id;
+            const exam = exams.find(e => e.id == id);
+            if (!exam) return;
+
+            if (e.target.closest('.edit-btn')) {
+                openModal(exam);
+            } else if (e.target.closest('.delete-btn')) {
+                await deleteExam(id);
+            }
+        });
+
+        // 初始化加载
+        loadExamsFromAPI();
+    </script>
+</body>
+</html>
